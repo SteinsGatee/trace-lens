@@ -1,18 +1,33 @@
-# Trace Lens · Agent 执行时间线
+[![Trace Lens](banner.svg)](https://steinsgatee.github.io/trace-lens/)
 
-一轮任务慢在哪里？把日志导入时间线，对照并行区间、耗时和失败步骤。
+**一轮 Agent 任务慢在哪里？** 把日志拖进来，标题直接给出结论，时间线上能看到并行、空闲和失败。
 
-**[打开在线工具](https://steinsgatee.github.io/trace-lens/)**　·　[查看单文件源码](index.html)
+Where did an agent run spend its time? Drop in a log and the headline tells you.
 
-## 试一遍
+**[打开工具](https://steinsgatee.github.io/trace-lens/)** · [English](README.en.md)
 
-打开后先点「只看失败」，再展开红色的「查询库存」。取消筛选后，可以看到查询和读取商品目录同时开始，重试在超时之后发生。
+[![示例记录的时间线，生成商品摘要最慢，占全程 34%](preview.png)](https://steinsgatee.github.io/trace-lens/)
 
-点「最慢优先」按耗时重排，时间条仍按原来的开始时间定位。展开任意一行可以看到相对起止时间、单步用量和原始数据。
+## 支持的记录
 
-## 导入自己的记录
+| 格式 | 说明 |
+| :-- | :-- |
+| 自己写的 JSONL | 每行一步，写名称和毫秒耗时 |
+| OpenTelemetry | 含 `resourceSpans` 的 OTLP JSON，按父子关系缩进，用量取自 `gen_ai.usage` |
+| Claude Code | `~/.claude/projects/` 下的会话文件，模型回复和工具调用各算一步 |
+| Chrome Trace | `traceEvents` 里的 X 事件，以及成对的 B、E 事件 |
 
-把文件拖进页面，或用「打开记录」选择 JSONL 或 JSON 数组。每一步至少有名称和耗时。
+格式自动识别。文件只在浏览器里读取，不会上传。
+
+## 能看到什么
+
+- **结论**。标题写明最慢的一步。同名步骤多次出现时，改写哪一类合计用时最多。大部分时间空闲时，直接写空闲占多少。
+- **全程缩略图**。拖选一段就能放大。
+- **并行和空闲**。「并行省下」等于各步耗时之和减去实际忙碌的时间。「收起空闲」会折叠没有任务在跑的时段。
+- **按名称合计**。看每类工具和模型调用各花了多少时间，失败几次。
+- **复制摘要**。得到一张 Markdown 表格，可以直接贴进 issue。
+
+## 自己写记录
 
 ```jsonl
 {"name":"plan","duration_ms":400,"tokens":320}
@@ -20,10 +35,27 @@
 {"name":"pricing","start_ms":400,"duration_ms":620,"tokens":155}
 ```
 
-两次查询并行，所以这份记录耗时 **1,300 毫秒**。缺少 `start_ms` 时，当前步骤接在文件上一步的结束位置。`tokens` 是单步用量，未提供则计为 0。`error` 和 `failed` 标为失败。
+后两步同时开始，所以全程是 1,300 毫秒，不是三步相加的 1,920 毫秒。
 
-也支持 Chrome Trace 的 `traceEvents` 数组。读取完整事件（`ph: "X"`），将 `ts`、`dur` 从微秒转成毫秒。筛选后最多渲染 500 步，摘要仍按全量记录计算。导出的 JSON 含最慢步骤名称，不含原始输入输出。
+| 字段 | 含义 |
+| :-- | :-- |
+| `name` | 步骤名称，必填 |
+| `duration_ms` | 耗时，必填 |
+| `start_ms` | 开始时间，不写就接在上一行之后 |
+| `status` | `error` 或 `failed` 表示失败 |
+| `tokens` | 这一步的用量 |
+| `id`、`parent_id` | 父子关系，用来缩进 |
+
+## 数字怎么算
+
+- 父步骤的耗时已经包含子步骤，所以最慢一步、合计和忙碌时间只统计最底层的步骤。
+- 父步骤和子步骤都有 tokens 时，取较大的一个，避免重复计算。
+- Claude Code 的耗时由时间戳推算。模型回复从它所回应的消息算起，工具调用从发出算到结果返回。tokens 只统计输出。
 
 ## 本地使用
 
-下载仓库里的 `index.html`，在现代浏览器中直接打开。页面不依赖外部脚本，不用安装或登录，数据只在本地处理。
+下载 [index.html](index.html)，用浏览器打开即可。只有这一个文件，断网也能用。运行测试需要 Node.js 20 或更高版本。
+
+```sh
+node --test
+```
