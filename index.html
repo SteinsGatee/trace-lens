@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Trace Lens · Agent 执行时间线</title>
+<style>
+:root{color-scheme:dark;--mint:#6becce;--line:#27323c;--soft:#9baeba;--surface:#111922;--amber:#ffd58e;--coral:#ff8c84;--mono:ui-monospace,"SFMono-Regular",Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:#ecf4f9;background:radial-gradient(ellipse 82% 440px at 65% 0%,#11272d,transparent),#0a1017;font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1152px,92%);margin:auto}
+header,footer,.row,.title,.actions,header strong,button{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding:18px 0;border-bottom:1px solid var(--line)}
+header strong{font-size:21px;letter-spacing:-.04em;gap:10px}
+header svg{width:34px;height:34px;border-radius:10px;padding:5px;background:var(--mint);color:#0c2522}
+header span,footer,.sub,small,p{color:var(--soft)}
+header span,footer,.sub,small{font-size:13px}
+header span:before{display:inline-block;content:"";width:6px;height:6px;background:var(--mint);border-radius:50%;box-shadow:0 0 10px #6becce99;margin:0 9px 2px 0}
+.title{margin:30px 0 25px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(27px,3.2vw,36px);line-height:1.4;letter-spacing:-.04em}
+h2{font-size:17px;font-weight:600;overflow-wrap:anywhere}
+p{margin-top:6px;font-size:14px}
+.actions{justify-content:flex-start;gap:8px}
+button,input{border:1px solid #34424f;background:#16212c;color:#dce7ef;border-radius:8px;padding:8px 13px;line-height:1.5;font-weight:500;font-family:inherit;font-size:14px;min-height:40px}
+button{cursor:pointer;gap:7px;justify-content:center}
+button svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+button:hover{border-color:#738596;background:#1c2a37}
+button.main,button[aria-pressed=true]{color:#062922;background:var(--mint);border-color:var(--mint);font-weight:600}
+button.main:hover{background:#a3ffe7}
+button:disabled{opacity:.5;cursor:default}
+#error[aria-pressed=true]{background:#48282d;color:#ffbcb7;border-color:#ae5c57}
+#notice:not(:empty){padding:12px 18px;margin:15px 0;background:#3d262b;border-left:3px solid var(--coral);overflow-wrap:anywhere}
+#stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:linear-gradient(112deg,#152a2e,#141e28 35%,#121c26);border:1px solid #2d3b45;border-radius:14px;margin-bottom:18px;padding:19px 0}
+#stats:empty{display:none}
+#stats div{padding:0 24px}
+#stats div+div{border-left:1px solid #2d3a45}
+#stats small{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#stats b{display:block;font:550 clamp(21px,2.6vw,30px)/1.5 var(--mono);letter-spacing:-.05em;overflow-wrap:anywhere}
+#stats div:first-child b{color:var(--mint)}
+#stats div:nth-child(2) b{color:var(--amber)}
+#stats .failure b{color:var(--coral)}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.row{padding:18px 22px}
+.row input{background:#0b131b;width:165px;min-width:0;padding-left:12px}
+.row button,.row input{min-height:36px;padding-block:6px;font-size:13px}
+.axis,#timeline summary{display:grid;grid-template-columns:minmax(0,23%) minmax(0,1fr) 92px;align-items:center;gap:18px;padding:0 22px}
+.axis{background:#0e161f;color:var(--soft);font-size:12px;height:37px;border-top:1px solid var(--line)}
+.axis>span:last-child{text-align:right}
+#ruler{display:flex;align-items:center;justify-content:space-between;font:12px var(--mono);position:relative;height:100%}
+#ruler span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+#ruler span:first-child{transform:none}
+#ruler span:last-child{transform:translateX(-100%)}
+#timeline details{border-top:1px solid #222d38}
+summary{cursor:pointer}
+#timeline summary{min-height:50px;list-style:none;font-size:14px}
+#timeline summary::-webkit-details-marker{display:none}
+#timeline summary:hover,#timeline details[open]{background:#18232f}
+#timeline summary>span{overflow-wrap:anywhere;display:flex;align-items:center;gap:8px;padding:8px 0}
+#timeline summary>span:before{content:"";width:6px;height:6px;border-top:1.5px solid #8497a7;border-right:1.5px solid #8497a7;transform:rotate(45deg);flex:none;margin-right:3px}
+#timeline details[open] summary>span:before{transform:rotate(135deg)}
+#timeline i{position:relative;height:100%;background:repeating-linear-gradient(to right,#2d3945 0 1px,transparent 1px 25%);border-right:1px solid #2d3945}
+#timeline em{position:absolute;top:50%;transform:translateY(-50%);height:12px;min-width:2px;border-radius:3px;background:var(--mint);box-shadow:0 0 13px #6becce15}
+#timeline .slow em{background:var(--amber)}
+#timeline .slow b{color:var(--amber)}
+#timeline .bad em{background:repeating-linear-gradient(120deg,#ff8c84 0 5px,#e87873 5px 8px)}
+#timeline .bad span,#timeline .bad b{color:var(--coral)}
+#timeline b{text-align:right;font:14px var(--mono)}
+#timeline pre{margin:0 22px 16px}
+#timeline small{display:block;margin:0 22px 10px}
+#range{padding:13px 22px;margin:0;border-top:1px solid var(--line)}
+#format{margin-top:15px;padding:15px 22px;color:var(--soft);font-size:14px}
+#format p{margin-top:12px}
+pre{background:#0b131a;color:#b8d5e9;border-radius:8px;margin:14px 0 2px;padding:14px;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 var(--mono)}
+:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+#timeline summary:focus-visible,#format summary:focus-visible{outline-offset:-2px}
+footer{padding:22px 0 28px}
+a{color:inherit;text-underline-offset:4px}
+a:hover{color:var(--mint)}
+body.drop:after{content:"松开以读取日志";position:fixed;inset:12px;background:#0b171fee;display:grid;place-items:center;border:2px dashed var(--mint);border-radius:20px;color:var(--mint);font-size:24px;pointer-events:none}
+@media(max-width:800px){
+#stats{grid-template-columns:repeat(2,minmax(0,1fr));padding:0}
+#stats div{padding:12px 17px}
+#stats div:nth-child(3){border-left:0}
+#stats div:nth-child(n+3){border-top:1px solid var(--line)}
+.row{padding:14px}
+.row .actions{width:100%}.row input{flex:1;min-width:130px}
+#timeline summary,.axis{padding:0 14px;gap:10px;grid-template-columns:28% minmax(0,1fr) 75px}
+#ruler span:nth-child(even){display:none}
+}
+@media(max-width:560px){
+header{padding:14px 0}header strong{font-size:18px}header span{font-size:12px}
+.title{margin:22px 0 18px;gap:16px}
+.row input{flex-basis:100%}.row button{flex:1;padding-inline:5px;white-space:nowrap}
+#timeline summary{grid-template-columns:1fr auto;gap:0;padding:6px 14px 12px}
+#timeline i{grid-row:2;grid-column:1/-1;height:14px}
+#timeline em{height:8px}
+.axis{grid-template-columns:1fr}
+.axis>span{display:none}
+#timeline pre,#timeline small{margin-left:14px;margin-right:14px}
+#range,#format{padding:12px 14px}
+}
+</style>
+<main>
+<header><strong><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l3-9 5 18 3-9h5"/></svg>Trace Lens</strong><span>本地处理 · 数据不上传</span></header>
+<div class="title"><div><h1>Agent 执行时间线</h1><p>拖入 JSONL 或 Chrome Trace 文件，查看并行调用、耗时与失败步骤。</p></div><div class="actions"><button id="sample">载入示例</button><input id="file" hidden type="file" accept=".json,.jsonl,.ndjson"><button id="open" class="main"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 15v2h16v-2M10 13V3M5 8l5-5 5 5"/></svg>打开记录</button></div></div>
+<div id="notice" role="status"></div>
+<div class="stats" id="stats"></div>
+<section class="box">
+<div class="row"><h2 id="label"></h2><div class="actions"><input type="search" id="query" placeholder="查找步骤…" aria-label="查找步骤"><button aria-pressed="false" id="error">只看失败</button><button aria-pressed="false" id="sort">最慢优先</button><button id="export">导出摘要</button></div></div>
+<div class="axis"><span>步骤</span><div id="ruler" aria-label="相对开始时间"></div><span>耗时</span></div>
+<div id="timeline"></div>
+<p id="range" class="sub" role="status"></p>
+</section>
+<details class="box" id="format"><summary>支持的数据格式</summary><p>导入 JSON 数组或每行一个对象的 JSONL。时间单位为毫秒，省略 start_ms 时接在上一条结束后。status 为 error 或 failed 表示失败。tokens 是这一步的用量。也可导入 Chrome Trace 的完整事件（ph 为 X，ts 和 dur 为微秒）。</p><pre>{"name":"retrieve","start_ms":0,"duration_ms":250,"tokens":80}
+{"name":"generate","start_ms":250,"duration_ms":920,"status":"error"}</pre></details>
+<footer><a href="https://github.com/SteinsGatee/trace-lens">源代码 ↗</a><a href="https://github.com/SteinsGatee">Akuya · 未来道具研究所</a></footer>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+function say(message=''){ $('notice').textContent=message }
+function download(name,data,type){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([data],{type}));
+  a.download=name;
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+const demo=[
+ {name:'理解需求',duration_ms:680,tokens:851},
+ {name:'读取商品目录',duration_ms:480},
+ {name:'查询库存',start_ms:680,duration_ms:1240,status:'error',message:'请求超时'},
+ {name:'重新查询库存',duration_ms:615},
+ {name:'生成商品摘要',duration_ms:1830,tokens:2104},
+ {name:'校验价格',duration_ms:340,tokens:294},
+ {name:'整理结果',duration_ms:624,tokens:753}
+];
+function parseTrace(text){
+  text=text.trim();
+  let raw;
+  try{raw=JSON.parse(text)}catch{
+    raw=text.split(/\r?\n/).map((s,i)=>{
+      if(!s.trim())return null;
+      try{return JSON.parse(s)}catch{throw Error('第 '+(i+1)+' 行不是有效 JSON。')}
+    }).filter(row=>row!==null);
+  }
+  const events=Array.isArray(raw)?raw:(raw?.traceEvents??[raw]);
+  if(!Array.isArray(events))throw Error('需要事件数组或 JSONL。');
+  let cursor=0;
+  const result=[];
+  for(const [i,v] of events.entries()){
+    if(v?.ph!=null&&v.ph!=='X')continue;
+    const chrome=v?.ph==='X';
+    const duration=chrome&&Number.isFinite(v.dur)?v.dur/1000:v?.duration_ms;
+    const start=chrome&&Number.isFinite(v.ts)?v.ts/1000:(v?.start_ms??cursor);
+    const tokens=v?.tokens??0;
+    if(chrome&&(!Number.isFinite(v.dur)||!Number.isFinite(v.ts)))throw Error('第 '+(i+1)+' 条完整事件缺少有效的 ts 或 dur。');
+    if(typeof v?.name!=='string'||!v.name.trim()||!Number.isFinite(start)||!Number.isFinite(duration)||duration<0||!Number.isFinite(start+duration)||!Number.isInteger(tokens)||tokens<0)
+      throw Error('请检查第 '+(i+1)+' 条的名称、耗时和用量。');
+    cursor=start+duration;
+    result.push({name:v.name,start,duration,tokens,failed:['error','failed'].includes(String(v.status).toLowerCase()),detail:v});
+  }
+  if(!result.length)throw Error('找不到可展示的步骤。');
+  return result.sort((a,b)=>a.start-b.start);
+}
+const ms=n=>n>=1000?(n/1000).toFixed(2)+' s':Number(n.toFixed(3))+' ms';
+let rows=[], summary={},slowFirst=false,onlyFailed=false;
+function load(text,name){
+  slowFirst=false;$('sort').setAttribute('aria-pressed','false');
+  rows=[];$('query').value='';onlyFailed=false;$('error').setAttribute('aria-pressed','false');
+  $('stats').replaceChildren();$('label').textContent=name;say();$('export').disabled=true;
+  try{
+    rows=parseTrace(text);
+    const end=rows.reduce((m,r)=>Math.max(m,r.start+r.duration),rows[0].start);
+    const slow=rows.reduce((a,b)=>a.duration>=b.duration?a:b);
+    summary={steps:rows.length,elapsed_ms:end-rows[0].start,errors:rows.filter(r=>r.failed).length,
+      tokens:rows.reduce((t,r)=>t+r.tokens,0),slowest:slow.name,slowest_ms:slow.duration};
+    for(const [key,value] of [['总用时',ms(summary.elapsed_ms)],['最慢 · '+slow.name,ms(slow.duration)],['失败 / 步骤',summary.errors+' / '+summary.steps],['Tokens',summary.tokens.toLocaleString()]]){
+      const stat=document.createElement('div'),small=document.createElement('small'),b=document.createElement('b');
+      small.textContent=key;small.title=key;b.textContent=value;if(key==='失败 / 步骤'&&summary.errors)stat.className='failure';
+      stat.append(small,b);$('stats').append(stat);
+    }
+    $('export').disabled=false;
+  }catch(err){say(err.message)}
+  draw();
+}
+function draw(){
+  const list=$('timeline');list.replaceChildren();$('range').textContent='';
+  const ruler=$('ruler');ruler.replaceChildren();
+  if(!rows.length)return;
+  for(const percent of (summary.elapsed_ms?[0,25,50,75,100]:[0])){
+    const tick=document.createElement('span');
+    tick.style.left=percent+'%';tick.textContent=ms(summary.elapsed_ms*percent/100);
+    ruler.append(tick);
+  }
+  const query=$('query').value.toLowerCase();
+  const matches=rows.filter(r=>(!onlyFailed||r.failed)&&r.name.toLowerCase().includes(query));
+  if(slowFirst)matches.sort((a,b)=>b.duration-a.duration);
+  if(!matches.length){$('range').textContent='没有匹配的步骤。试试更换关键词或取消筛选。';return}
+  $('range').textContent='匹配 '+matches.length+' 步'+(matches.length>500?' · 仅展示前 500 步':'')+' · 点击步骤展开原始记录';
+  for(const row of matches.slice(0,500)){
+    const item=document.createElement('details'),sum=document.createElement('summary');
+    sum.innerHTML='<span></span><i><em></em></i><b></b>';
+    sum.firstChild.textContent=(row.failed?'失败 · ':'')+row.name;
+    if(row.failed)item.className='bad';
+    else if(row.duration===summary.slowest_ms)item.className='slow';
+    const bar=sum.querySelector('em'), limit=summary.elapsed_ms||1;
+    bar.style.left='min(calc(100% - 2px), '+((row.start-rows[0].start)/limit*100)+'%)';
+    bar.style.width=(row.duration/limit*100)+'%';
+    sum.lastChild.textContent=ms(row.duration);
+    const pre=document.createElement('pre');pre.textContent=JSON.stringify(row.detail,null,2);
+    const info=document.createElement('small');
+    info.textContent='开始于 '+ms(row.start-rows[0].start)+' · 结束于 '+ms(row.start-rows[0].start+row.duration)+' · '+row.tokens.toLocaleString()+' tokens';
+    item.append(sum,info,pre);list.append(item);
+  }
+}
+$('sample').onclick=()=>load(JSON.stringify(demo),'示例 · 商品上架助手');
+$('open').onclick=()=>$('file').click();
+async function readTrace(file){
+  if(!file)return;
+  try{load(await file.text(),file.name)}catch{say('文件无法读取。')}
+}
+$('file').onchange=e=>{readTrace(e.target.files[0]);e.target.value=''};
+document.addEventListener('dragover',e=>{
+  if(!e.dataTransfer.types.includes('Files'))return;
+  e.preventDefault();document.body.classList.add('drop');
+});
+document.addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('drop')});
+document.addEventListener('drop',e=>{
+  e.preventDefault();document.body.classList.remove('drop');readTrace(e.dataTransfer.files[0]);
+});
+$('sort').onclick=()=>{slowFirst=!slowFirst;$('sort').setAttribute('aria-pressed',slowFirst);draw()};
+$('query').oninput=draw;
+$('error').onclick=()=>{onlyFailed=!onlyFailed;$('error').setAttribute('aria-pressed',onlyFailed);draw()};
+$('export').onclick=()=>download('summary.json',JSON.stringify(summary,null,2),'application/json');
+$('sample').click();
+</script>
+</html>
