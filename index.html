@@ -530,7 +530,7 @@ async function readFile(file){
 $('sample').onclick=sample;
 $('open').onclick=()=>$('file').click();
 $('file').onchange=e=>{readFile(e.target.files[0]);e.target.value=''};
-$('lang').onclick=()=>{lang=L('en','zh');memory.set('akuya-lang',lang);if(isDemo)sample();else draw()};
+$('lang').onclick=()=>{lang=L('en','zh');memory.set('akuya-lang',lang);if(isDemo)sample();else draw();const url=new URL(location);if(url.searchParams.has('lang')){url.searchParams.set('lang',lang);history.replaceState(history.state,'',url)}};
 addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files')){e.preventDefault();document.body.classList.add('drop')}});
 addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('drop')});
 addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('drop');readFile(e.dataTransfer.files[0])});
